@@ -1842,7 +1842,16 @@
         }
 
         function renderExercises() {
+            console.log('renderExercises called');
             const container = document.getElementById('exercise-list');
+            console.log('Container:', container);
+            console.log('Exercise questions:', exerciseQuestions);
+            
+            if (!container) {
+                console.error('Exercise container not found');
+                return;
+            }
+            
             container.innerHTML = exerciseQuestions.map((q, index) => `
                 <div class="exercise-item">
                     <h3>Soal ${index + 1}</h3>
@@ -1851,21 +1860,41 @@
                     <button class="btn btn-primary" onclick="checkAnswer(${index})" style="margin-top: 10px;">
                         Periksa Jawaban
                     </button>
-                    <div id="feedback-${index}"></div>
-                    <p style="color: #718096; font-size: 14px; margin-top: 10px;"><strong>Petunjuk:</strong> ${q.hint}</p>
+                    <div id="feedback-${index}" style="margin-top: 10px;"></div>
+                    <p style="color: #718096; font-size: 14px; margin-top: 10px;"><strong>💡 Petunjuk:</strong> ${q.hint}</p>
                 </div>
             `).join('');
         }
 
         function checkAnswer(index) {
-            const userAnswer = document.getElementById(`answer-${index}`).value.toLowerCase().trim();
-            const correctAnswer = exerciseQuestions[index].answer.toLowerCase();
+            const inputElement = document.getElementById(`answer-${index}`);
             const feedbackDiv = document.getElementById(`feedback-${index}`);
+            
+            if (!inputElement || !feedbackDiv) {
+                console.error('Input or feedback element not found');
+                return;
+            }
+            
+            const userAnswer = inputElement.value.toLowerCase().trim();
+            const correctAnswer = exerciseQuestions[index].answer.toLowerCase().trim();
+            
+            if (!userAnswer) {
+                feedbackDiv.innerHTML = '<div class="feedback incorrect">⚠️ Mohon masukkan jawaban terlebih dahulu!</div>';
+                return;
+            }
 
-            if (userAnswer.includes(correctAnswer) || correctAnswer.includes(userAnswer)) {
-                feedbackDiv.innerHTML = '<div class="feedback correct">✓ Jawaban Anda benar!</div>';
+            // Check if answer is correct (more flexible matching)
+            const isCorrect = userAnswer.includes(correctAnswer) || 
+                             correctAnswer.includes(userAnswer) ||
+                             userAnswer === correctAnswer ||
+                             Math.abs(parseFloat(userAnswer) - parseFloat(correctAnswer)) < 0.01;
+
+            if (isCorrect) {
+                feedbackDiv.innerHTML = '<div class="feedback correct">✓ Jawaban Anda benar! Bagus sekali!</div>';
+                showToast('Jawaban benar!', 'success');
             } else {
-                feedbackDiv.innerHTML = `<div class="feedback incorrect">✗ Jawaban kurang tepat. Jawaban yang benar: ${exerciseQuestions[index].answer}</div>`;
+                feedbackDiv.innerHTML = `<div class="feedback incorrect">✗ Jawaban kurang tepat. Coba lagi atau lihat petunjuk di bawah.<br><small>Jawaban yang benar: <strong>${exerciseQuestions[index].answer}</strong></small></div>`;
+                showToast('Jawaban kurang tepat, coba lagi!', 'error');
             }
         }
 
@@ -2247,75 +2276,87 @@
         }
 
         async function init() {
-            const initResult = await window.dataSdk.init(dataHandler);
-            if (!initResult.isOk) {
-                console.error('Failed to initialize data SDK');
+            try {
+                if (window.dataSdk) {
+                    const initResult = await window.dataSdk.init(dataHandler);
+                    if (!initResult.isOk) {
+                        console.error('Failed to initialize data SDK');
+                    }
+                }
+
+                if (window.elementSdk) {
+                    window.elementSdk.init({
+                        defaultConfig,
+                        onConfigChange,
+                        mapToCapabilities: (config) => ({
+                            recolorables: [
+                                {
+                                    get: () => config.background_color || defaultConfig.background_color,
+                                    set: (value) => {
+                                        config.background_color = value;
+                                        window.elementSdk.setConfig({ background_color: value });
+                                    }
+                                },
+                                {
+                                    get: () => config.header_color || defaultConfig.header_color,
+                                    set: (value) => {
+                                        config.header_color = value;
+                                        window.elementSdk.setConfig({ header_color: value });
+                                    }
+                                },
+                                {
+                                    get: () => config.text_color || defaultConfig.text_color,
+                                    set: (value) => {
+                                        config.text_color = value;
+                                        window.elementSdk.setConfig({ text_color: value });
+                                    }
+                                },
+                                {
+                                    get: () => config.button_color || defaultConfig.button_color,
+                                    set: (value) => {
+                                        config.button_color = value;
+                                        window.elementSdk.setConfig({ button_color: value });
+                                    }
+                                }
+                            ],
+                            borderables: [],
+                            fontEditable: {
+                                get: () => config.font_family || defaultConfig.font_family,
+                                set: (value) => {
+                                    config.font_family = value;
+                                    window.elementSdk.setConfig({ font_family: value });
+                                }
+                            },
+                            fontSizeable: {
+                                get: () => config.font_size || defaultConfig.font_size,
+                                set: (value) => {
+                                    config.font_size = value;
+                                    window.elementSdk.setConfig({ font_size: value });
+                                }
+                            }
+                        }),
+                        mapToEditPanelValues: (config) => new Map([
+                            ['app_title', config.app_title || defaultConfig.app_title],
+                            ['developer_name', config.developer_name || defaultConfig.developer_name],
+                            ['institution', config.institution || defaultConfig.institution]
+                        ])
+                    });
+                }
+            } catch (error) {
+                console.error('Error during SDK initialization:', error);
             }
 
-            if (window.elementSdk) {
-                window.elementSdk.init({
-                    defaultConfig,
-                    onConfigChange,
-                    mapToCapabilities: (config) => ({
-                        recolorables: [
-                            {
-                                get: () => config.background_color || defaultConfig.background_color,
-                                set: (value) => {
-                                    config.background_color = value;
-                                    window.elementSdk.setConfig({ background_color: value });
-                                }
-                            },
-                            {
-                                get: () => config.header_color || defaultConfig.header_color,
-                                set: (value) => {
-                                    config.header_color = value;
-                                    window.elementSdk.setConfig({ header_color: value });
-                                }
-                            },
-                            {
-                                get: () => config.text_color || defaultConfig.text_color,
-                                set: (value) => {
-                                    config.text_color = value;
-                                    window.elementSdk.setConfig({ text_color: value });
-                                }
-                            },
-                            {
-                                get: () => config.button_color || defaultConfig.button_color,
-                                set: (value) => {
-                                    config.button_color = value;
-                                    window.elementSdk.setConfig({ button_color: value });
-                                }
-                            }
-                        ],
-                        borderables: [],
-                        fontEditable: {
-                            get: () => config.font_family || defaultConfig.font_family,
-                            set: (value) => {
-                                config.font_family = value;
-                                window.elementSdk.setConfig({ font_family: value });
-                            }
-                        },
-                        fontSizeable: {
-                            get: () => config.font_size || defaultConfig.font_size,
-                            set: (value) => {
-                                config.font_size = value;
-                                window.elementSdk.setConfig({ font_size: value });
-                            }
-                        }
-                    }),
-                    mapToEditPanelValues: (config) => new Map([
-                        ['app_title', config.app_title || defaultConfig.app_title],
-                        ['developer_name', config.developer_name || defaultConfig.developer_name],
-                        ['institution', config.institution || defaultConfig.institution]
-                    ])
-                });
-            }
-
+            // Always render content regardless of SDK status
             renderMateri(currentPage);
             renderExercises();
         }
 
-        init();
+        // Ensure init runs when DOM is ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
     </script>
  <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'99c4783350d99998',t:'MTc2Mjc2NjM4MC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
